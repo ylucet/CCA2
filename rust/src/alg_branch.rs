@@ -392,6 +392,56 @@ fn cabs(z: Cx) -> f64 {
     z.re.hypot(z.im)
 }
 
+/// Polish the selected root `rr[k]` of the fibre at (x, y) by Newton steps (#138 note (b)); see
+/// alg_branch.py `_newtonPolish`. The steps use the EXACT fibre (the double fibre's rounding moves
+/// a close root ~1e-8), paid only where the double fibre cannot be trusted: where 4 eps sum
+/// |c_i z^i| over |p'| exceeds 1e-13 max(1, |z|). A step is kept only if it stays inside the root's
+/// bracket (the midpoints to its neighbours) and does not increase |p| (exactly).
+fn newton_polish(pr: &Prep, x: f64, y: f64, cz: &[f64], rr: &[f64], k: usize) -> f64 {
+    let mut z = rr[k];
+    if !z.is_finite() {
+        return z;
+    }
+    let (mut p, mut d, mut a) = (0.0f64, 0.0f64, 0.0f64);
+    for c in cz.iter().rev() {
+        d = d * z + p;
+        p = p * z + c;
+        a = a * z.abs() + c.abs();
+    }
+    if d != 0.0 && 4.0 * f64::EPSILON * a <= 1e-13 * 1f64.max(z.abs()) * d.abs() {
+        return z; // well conditioned: the double root is right
+    }
+    let lo = if k > 0 { 0.5 * (rr[k - 1] + z) } else { f64::NEG_INFINITY };
+    let hi = if k + 1 < rr.len() { 0.5 * (z + rr[k + 1]) } else { f64::INFINITY };
+    let ex = exact_fibre_at(pr, &q_from_f64(x), &q_from_f64(y)); // highest power first
+    let pd = |zf: &Q| -> (Q, Q) {
+        let (mut pv, mut dv) = (Q::zero(), Q::zero());
+        for c in &ex {
+            dv = &dv * zf + &pv;
+            pv = &pv * zf + qz(c);
+        }
+        (pv, dv)
+    };
+    let (mut pv, mut dv) = pd(&q_from_f64(z));
+    for _ in 0..4 {
+        if pv.is_zero() || dv.is_zero() {
+            break;
+        }
+        let z1 = z - q_to_f64(&(&pv / &dv));
+        if !(lo < z1 && z1 < hi) {
+            break;
+        }
+        let (p1, d1) = pd(&q_from_f64(z1));
+        if p1.abs() > pv.abs() {
+            break;
+        }
+        z = z1;
+        pv = p1;
+        dv = d1;
+    }
+    z
+}
+
 fn general(pr: &Prep, x: &[[f64; 2]], b: i64) -> (Vec<f64>, Vec<Vec<f64>>) {
     let imag_tol = 1e-10;
     let deg_tol = 1e-12;
@@ -432,7 +482,11 @@ fn general(pr: &Prep, x: &[[f64; 2]], b: i64) -> (Vec<f64>, Vec<Vec<f64>>) {
             }
             let idx = if b > 0 { b } else { rr.len() as i64 + 1 + b };
             if idx >= 1 && idx as usize <= rr.len() {
-                zt = rr[idx as usize - 1];
+                let k = idx as usize - 1;
+                if cz.len() >= 4 {
+                    rr[k] = newton_polish(pr, xx, yy, &cz, &rr, k);
+                }
+                zt = rr[k];
             }
         }
         zv.push(zt);

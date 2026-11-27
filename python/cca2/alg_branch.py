@@ -14,7 +14,7 @@ import math
 from fractions import Fraction
 
 from .errors import error
-from .numeric import roots
+from .numeric import EPS, roots
 
 REALMIN = 2.2250738585072014e-308
 
@@ -284,6 +284,57 @@ def _sgnz(v):
     return 1.0 if v >= 0 else -1.0
 
 
+def _newtonPolish(lay, x, y, cz, rr, k):
+    """Polish the selected root rr[k] of the fibre at (x, y) by Newton steps (#138 note (b)).
+
+    numpy's eigenvalue root of a quartic is ~1e-9 relative off where two roots are close: D-153 at
+    (-2.9921875, -1.98828125) gave 7.4747943373 for 7.4747943276. The cause is the DOUBLE fibre cz:
+    its constant term, a sum of terms ~1e8, is rounded, and a root of a polynomial whose roots are
+    0.014 apart moves 1e-8 with it. So the steps use the EXACT fibre (the integer polynomial at the
+    dyadic point), p and p' exactly, the step p/p' rounded once. That is paid only where the double
+    fibre cannot be trusted: where its rounding noise, 4 eps sum |c_i z^i|, moved over |p'| exceeds
+    1e-13 max(1, |z|). A step is kept only if it stays inside the root's bracket (the midpoints to
+    its neighbours in rr) and does not increase |p| (exactly); otherwise the root stays as it was.
+    At most 4 steps. The same test, steps and place in the MATLAB and Rust engines."""
+    z = rr[k]
+    if not math.isfinite(z):
+        return z
+    p = d = a = 0.0
+    for c in reversed(cz):                          # Horner: p, p', sum |c_i z^i|
+        d = d * z + p
+        p = p * z + c
+        a = a * abs(z) + abs(c)
+    if d != 0.0 and 4 * EPS * a <= 1e-13 * max(1.0, abs(z)) * abs(d):
+        return z                                    # well conditioned: the double root is right
+    lo = 0.5 * (rr[k - 1] + z) if k > 0 else -math.inf
+    hi = 0.5 * (z + rr[k + 1]) if k + 1 < len(rr) else math.inf
+    ex = _exactFibreAt(lay, Fraction(x), Fraction(y))      # highest power first
+
+    def pd(zf):
+        pv = dv = 0
+        for c in ex:
+            dv = dv * zf + pv
+            pv = pv * zf + c
+        return pv, dv
+
+    zf = Fraction(z)
+    pv, dv = pd(zf)
+    for _ in range(4):
+        if pv == 0 or dv == 0:
+            break
+        try:
+            z1 = z - float(pv / dv)
+        except OverflowError:
+            break
+        if not (lo < z1 < hi):
+            break
+        p1, d1 = pd(Fraction(z1))
+        if abs(p1) > abs(pv):
+            break
+        z, zf, pv, dv = z1, Fraction(z1), p1, d1
+    return z
+
+
 def algBranch(P, X, b, opts=None, wantInfo=False):
     opts = dict(opts or {})
     imagTol = opts.get('imagTol', 1e-10)
@@ -339,6 +390,8 @@ def algBranch(P, X, b, opts=None, wantInfo=False):
                         rr = [-cz[1] / (2 * cz[2])] * 2
             idx = b if b > 0 else len(rr) + 1 + b   # -1 is the largest, -2 the next below
             if 1 <= idx <= len(rr):
+                if len(cz) >= 4:
+                    rr[idx - 1] = _newtonPolish(lay, x, y, cz, rr, idx - 1)
                 zt = rr[idx - 1]
         z.append(zt)
         allReal.append(rr)
