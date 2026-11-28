@@ -34,3 +34,56 @@ Slowest fixtures (best time, seconds):
 | 35 | conj | conjQ | QuaCon | 0.97 | 0.31 | 0.039 | 7.8 |
 
 Per-fixture Python/Rust ratio: median 14.1, range 5.0 - 38.7.
+
+## Re-measurement after the review fixes #9–#198 (2026-11-27)
+
+The numbers above (2026-11-13) predate the review fixes (#91–#198). Re-run on current main,
+release build, FLINT linked (from python-flint 0.9.0, `CCA2_FLINT_BUILD=require`;
+`ldd target/release/bench` confirms it), same 200 fixtures (`python/bench/fixtures.json`,
+unchanged), on the shared machine (Frances). Two engine configurations, exactly the ones the
+manuscript's Table `tab:speed` quotes:
+
+- **1 thread** = `CCA2_PAR=0` (the serial engine). Note: with *no* environment variable the
+  engine's internal rayon pool defaults to **all hardware threads**, so a bare `bench` run is
+  *not* single-thread; `CCA2_PAR=0` is required for the "1 thread" cell.
+- **32 threads** = `CCA2_THREADS=32` (32 internal rayon workers per call; fixtures run
+  sequentially, so no cross-fixture contention).
+
+Protocol: **minimum of 5 repetitions** per fixture, each **discarded if the 1-min load average
+exceeded 8** at either end (start gate load < 4); the same memos MATLAB does not have are emptied
+before every timed call (`bench.rs`). 1-min load was 1.4–3.7 over the accepted reps (a
+`llama-server` held ~1 core at times; no rep was discarded). 200/200 answered, 0 errors. Raw:
+`run6/rust_serial.jsonl`, `run6/rust_32t.jsonl`.
+
+**1 thread (serial, `CCA2_PAR=0`) — old (2026-11-13) vs new:**
+
+| bucket | call | result | n | old (s) | new (s) | change |
+|---|---|---|---|---|---|---|
+| fast | biconjQ | AlgCrv | 5 | 1.007 | 3.038 | +202% |
+| fast | biconjQ | QuaCon | 41 | 0.005 | 0.004 | −8% |
+| fast | conjQ | QuaCon | 140 | 0.285 | 4.715 | +1552% |
+| slow | biconjQ | AlgCrv | 2 | 8.997 | 42.337 | +371% |
+| slow | biconjQ | EnvelopeMin | 1 | 5.357 | 64.878 | +1111% |
+| slow | conjQ | QuaCon | 11 | 0.001 | 0.001 | +25% |
+| **all 200** | | | 200 | **15.7** | **115.0** | **+635%** |
+
+Slowest fixtures (old → new, s): 191 EnvelopeMin 5.36 → 64.9 (12.1×); 196 kink 7.56 → 39.4
+(5.2×); 200 min-subdivision 1.44 → 2.98 (2.1×); 177 0.52 → 2.09 (4.0×); 170 0.05 → 2.33 (46×).
+
+**32 threads (`CCA2_THREADS=32`) — old (PARALLEL.md 2026-11-16, sum-of-min per fixture = 2.22 s)
+vs new:** total **2.22 → 11.48 s** (+417%). Heavy fixtures (old → new, s): 191 0.73 → 6.01
+(8.2×); 196 0.81 → 2.92 (3.6×); 200 0.29 → 0.46 (1.6×); 177 0.14 → 0.53 (3.8×); 165 0.03 → 0.07
+(2.2×). (3 clean sweeps, load 2.5 / 3.2 / 3.7; min per fixture over sweeps.)
+
+**Why — same cause as the Python re-measurement.** The review-fix **#2** "cellHasInterior's CAD
+fallback is now exact and complete" (and **#198** "…exact cell value in BigInteger") replaced the
+fast probe-based CAD with a complete exact one. In Rust the rational `conjQ` path (which assembles
+cells via `cellHasInterior`) is up 16× and the algebraic/`EnvelopeMin` path up 12× (both hit the
+exact-CAD and exact-arithmetic routines); the algebraic path here is *faster* than the Python port
+but still 5× slower than the pre-fix Rust. So all three engines got slower on the exact paths, and
+the "Python/Rust are magnitudes faster than MATLAB" ranking is materially weaker (Rust 1-thread
+72× → 12×, Rust 32-thread ~500× → ~121×, against the re-measured MATLAB 1126 → 1395 s). The
+slowdown is a correctness-for-speed trade introduced by the review fixes, not a defect or a machine
+effect (verified for Python in `python/bench/RESULTS.md`; the same `cellHasInterior` routines are
+the hot path in all three engines). Every cell that moved by more than 20% is listed in `TODO.md`
+#103(c).

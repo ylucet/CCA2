@@ -364,3 +364,87 @@ representable (expected refusals, registry content): 12.
 
 _Recorded 2026-11-20 20:12; shared machine, no timing conclusions._
 
+## Re-measurement after the review fixes #9–#198 (2026-11-27)
+
+The committed numbers above (last section, "After the EnvelopeMin speed-up": Python 89 s)
+predate the review fixes (#91–#198). This re-runs the **same 200 fixtures** (`fixtures.json`,
+unchanged) on current main, on the shared machine (Frances, 64 cores), with a **stricter
+protocol than the committed runs**: the **minimum of 5 repetitions** per fixture (the committed
+runs were best-of-2 passes, and a *single* run on every fixture whose first call took over 20 s),
+each **repetition discarded if the 1-min load average exceeded 8** at either end of it (start
+gate: load < 4), and the Python-only memos emptied before every timed call exactly as before
+(`remeasure.py`; the driver is committed for reproducibility). 1-min load average during the run
+was 0.7–4.0 (a `llama-server` held ~1 core at times; recorded, not a conclusion; no rep was
+discarded). Environment: **CPython 3.13.18, numpy 2.5.5, numba 0.68.1, python-flint 0.9.0** —
+both optional accelerators enabled, as in the committed runs (the committed runs used CPython
+3.10.12 / numpy 2.2.6 / numba 0.62.1). Raw: `run6/remeasure_python.jsonl`. 200/200 answered, 0 errors.
+
+**Result: the exact engine is now ~4x slower, and the cause is the review fixes, not the machine
+or the Python version.** Old vs new per bucket (best time per fixture, summed; same 200 fixtures):
+
+| bucket | call | result | n | old (s) | new (s) | change |
+|---|---|---|---|---|---|---|
+| fast | biconjQ | AlgCrv | 5 | 6.484 | 13.781 | +113% |
+| fast | biconjQ | QuaCon | 41 | 0.083 | 0.067 | −19% |
+| fast | conjQ | QuaCon | 140 | 2.753 | 15.015 | +445% |
+| slow | biconjQ | AlgCrv | 2 | 52.368 | 155.714 | +197% |
+| slow | biconjQ | EnvelopeMin | 1 | 26.798 | 176.522 | +559% |
+| slow | conjQ | QuaCon | 11 | 0.020 | 0.017 | −14% |
+| **all 200** | | | 200 | **88.5** | **361.1** | **+308%** |
+
+Slowest fixtures (old → new, s): 191 EnvelopeMin 26.8 → 176.5 (7.0×); 196 kink 41.8 → 141.0
+(3.4×); 200 min-subdivision 10.5 → 14.7 (1.4×); 177 2.75 → 8.70 (3.2×); 170 0.58 → 5.85 (10.2×);
+91 0.35 → 3.39 (9.7×); 80 0.12 → 1.27 (10.4×); 84 0.11 → 0.82 (7.4×). (min of 5, spreads 1.0–1.2,
+no discarded reps.)
+
+**Why — verified, not inferred.** The code at the last speed-up commit (`1ec840e`, which produced
+the 89 s above), run in **this same environment with the same fixtures**, gives 80 = 0.18 s,
+177 = 2.44 s, 191 = 22.6 s. Current main gives 80 = 1.18 s, 177 = 8.67 s, 191 = 176.5 s. So the
+slowdown is the code, not CPython 3.13 / numpy 2.5.5 / numba 0.68.1 (A/B on fixtures 80/177/191,
+worktree of `1ec840e`). A cProfile of fixture 80 (a one-piece conjQ) puts the time in
+`cellHasInterior` → `_cadInterior` → `_cadPoint` → `_samples` → `_evalExact` (~40,000 exact
+evaluations on a trivial conjQ). That is review finding **#2** ("cellHasInterior's CAD fallback is
+now exact and complete") together with **#198** ("…exact cell value in BigInteger past 2^53"): the
+fast probe-based CAD fallback was replaced by a complete exact one, and `cellHasInterior` sits in
+the `assembleQuaConCells` path of **every** conjQ/biconjQ, so the slowdown is uniform across the
+corpus (the rational QuaCon fixtures up 3–10×, the algebraic ones up 3–7×).
+
+**Impact on the manuscript (measurement-only task — not edited here).** Table `tab:speed` quotes
+Python at 88.5 s / 12.7× over MATLAB. With the new numbers (Python 361 s vs the re-measured MATLAB
+1395 s, below), Python is now **~3.9× faster than MATLAB, not 12.7×**. The "Python and Rust are
+magnitudes faster than MATLAB" performance claim no longer holds at the committed level. Every
+cell that moved by more than 20% is listed in `TODO.md` #103(c).
+
+**MATLAB reference, re-measured the same day (2026-11-27).** `bench_matlab.m` (the committed
+protocol: first call + 3 reps unless the first took over 20 s; the slow fixtures are single-run
+both here and in the committed 1126 s, so this is like-for-like for the total). Same 200 fixtures,
+0 errors. Raw: `run6/matlab_remeasure.jsonl`.
+
+| bucket | call | result | n | old (s) | new (s) | change |
+|---|---|---|---|---|---|---|
+| fast | biconjQ | AlgCrv | 5 | 64.439 | 52.135 | −19% |
+| fast | biconjQ | QuaCon | 41 | 0.134 | 0.133 | −1% |
+| fast | conjQ | QuaCon | 140 | 9.898 | 38.455 | +289% |
+| slow | biconjQ | AlgCrv | 2 | 485.508 | 661.439 | +36% |
+| slow | biconjQ | EnvelopeMin | 1 | 566.117 | 643.135 | +14% |
+| slow | conjQ | QuaCon | 11 | 0.028 | 0.028 | +1% |
+| **all 200** | | | 200 | **1126** | **1395** | **+24%** |
+
+MATLAB's rational `conjQ` path (the `cellHasInterior` change) is up the most (+289%; 170: 3.4 →
+32.3 s, 80: 0.43 → 2.25 s), but its algebraic path barely moved (191: 566 → 643 s, 1.14×; 196:
+413 → 593 s, 1.44×) — the exact-CAD fix hit the Python/Rust ports harder than the MATLAB
+reference.
+
+**New headline (paper Table `tab:speed`), old → new:**
+
+| engine | old (s) | new (s) | old "vs MATLAB" | new "vs MATLAB" |
+|---|---|---|---|---|
+| MATLAB R2024a | 1126 | 1395 | 1× | 1× |
+| Python (numba + FLINT) | 88.5 | 361.1 | 12.7× | **3.9×** |
+| Rust, 1 thread | 15.7 | 115.0 | 72× | **12×** |
+| Rust, 32 threads | 2.22 | 11.48 | ~500× | **~121×** |
+
+So all four rows of the committed table move by more than 20%, and the "Python/Rust are
+magnitudes faster than MATLAB" ranking is materially weakened (Rust 32-thread stays the fastest
+by far). Rust per-cell detail is in `rust/bench/RESULTS.md` (same date).
+
