@@ -69,11 +69,14 @@ before every timed call (`bench.rs`). 1-min load was 1.4–3.7 over the accepted
 
 Slowest fixtures (old → new, s): 191 EnvelopeMin 5.36 → 64.9 (12.1×); 196 kink 7.56 → 39.4
 (5.2×); 200 min-subdivision 1.44 → 2.98 (2.1×); 177 0.52 → 2.09 (4.0×); 170 0.05 → 2.33 (46×).
+(min of 5 reps per fixture; over the 24 fixtures above 1 ms the within-fixture spread is worst/best
+1.0–1.7, median 1.02; no rep discarded.)
 
 **32 threads (`CCA2_THREADS=32`) — old (PARALLEL.md 2026-11-16, sum-of-min per fixture = 2.22 s)
 vs new:** total **2.22 → 11.48 s** (+417%). Heavy fixtures (old → new, s): 191 0.73 → 6.01
 (8.2×); 196 0.81 → 2.92 (3.6×); 200 0.29 → 0.46 (1.6×); 177 0.14 → 0.53 (3.8×); 165 0.03 → 0.07
-(2.2×). (3 clean sweeps, load 2.5 / 3.2 / 3.7; min per fixture over sweeps.)
+(2.2×). (3 clean sweeps, load 2.5 / 3.2 / 3.7; min per fixture over sweeps; over the 30 fixtures
+above 1 ms the within-fixture spread is worst/best 1.0–2.4, median 1.21.)
 
 **Why — same cause as the Python re-measurement.** The review-fix **#2** "cellHasInterior's CAD
 fallback is now exact and complete" (and **#198** "…exact cell value in BigInteger") replaced the
