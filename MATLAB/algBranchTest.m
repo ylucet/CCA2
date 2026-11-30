@@ -287,6 +287,54 @@ classdef algBranchTest < matlab.unittest.TestCase
             testCase.verifyEqual(z(2), -1, 'AbsTol', 1e-12, 'and the ordinary point still answers');
         end
 
+        function aQUARTICRootIsPolishedToTheExactValue(testCase)
+        % #138 note (b): D-153's biconjugate face at (-2.9921875, -1.98828125). The fibre is a quartic
+        % whose two top roots are 0.014 apart; the rounded constant term of the double fibre moves
+        % the root 1e-8 (the engines gave 7.4747943373 / ...3267 / ...3272). The exact root is
+        % 7.47479432762609095... (mpmath, 40 digits). Mirrors python/tests/test_alg_branch_newton_polish.py.
+            P = zeros(7, 7, 5);
+            P(3,1,1) = -152476749;  P(2,2,1) = 180232938;  P(2,1,1) = -76834413;
+            P(1,3,1) = -51389397;  P(1,2,1) = 49142133;  P(1,1,1) = -13934349;
+            P(4,1,1) = -141626886;  P(3,2,1) = 240493698;  P(2,3,1) = -128004786;
+            P(5,1,1) = -62146755;  P(4,2,1) = 140334156;  P(3,3,1) = -107374914;
+            P(1,4,1) = 20653110;  P(2,4,1) = 32844204;  P(1,5,1) = -3366387;
+            P(6,1,1) = -9689301;  P(5,2,1) = 30597489;  P(4,3,1) = -31006962;
+            P(3,4,1) = 13319298;  P(2,5,1) = -2390985;  P(1,6,1) = 128925;
+            P(7,1,1) = 441045;  P(6,2,1) = 67122;  P(5,3,1) = -533133;
+            P(4,4,1) = 95388;  P(3,5,1) = 173835;  P(2,6,1) = -82350;
+            P(1,7,1) = 10125;  P(3,1,2) = -12744108;  P(2,2,2) = 14391000;
+            P(2,1,2) = 853686;  P(1,3,2) = -4867884;  P(1,2,2) = 691578;
+            P(1,1,2) = 4252986;  P(4,1,2) = -13300932;  P(3,2,2) = 20528556;
+            P(2,3,2) = -11207052;  P(5,1,2) = -3729870;  P(4,2,2) = 7803960;
+            P(3,3,2) = -5890260;  P(1,4,2) = 1936548;  P(2,4,2) = 1807416;
+            P(1,5,2) = -181710;  P(6,1,2) = 84942;  P(5,2,2) = 39402;
+            P(4,3,2) = -89652;  P(3,4,2) = -8940;  P(2,5,2) = 30150;
+            P(1,6,2) = -6750;  P(3,1,3) = -239144;  P(2,2,3) = 270288;
+            P(2,1,3) = 1560528;  P(1,3,3) = -150696;  P(1,2,3) = -637776;
+            P(1,1,3) = 1514052;  P(4,1,3) = -442032;  P(3,2,3) = 617872;
+            P(2,3,3) = -326928;  P(1,4,3) = 56880;  P(5,1,3) = 4356;
+            P(4,2,3) = 3696;  P(3,3,3) = -3176;  P(2,4,3) = -1680;
+            P(1,5,3) = 900;  P(3,1,4) = -17152;  P(2,2,4) = 13824;
+            P(2,1,4) = 84480;  P(1,3,4) = -4864;  P(1,2,4) = -39424;
+            P(1,1,4) = 130304;  P(1,1,5) = 4096;
+            [z, info] = algBranch(P, [-2.9921875 -1.98828125], -1);
+            exact = 7.474794327626091;
+            testCase.verifyLessThanOrEqual(abs(z - exact), 1e-12 * exact, 'the polished root');
+            rr = info.allReal{1};
+            testCase.verifyEqual(numel(rr), 2);
+            testCase.verifyEqual(rr(2), z, 'the polished root stays the top one');
+            testCase.verifyEqual(rr(1), 7.460845998476818, 'AbsTol', 1e-6);
+        end
+
+        function aWELLConditionedQuarticRootIsLeftToRoots(testCase)
+        % (z - 1)(z - 2)(z - 3)(z - 4): the polish gate skips it, so the answer is roots' own.
+            P = zeros(1, 1, 5);
+            P(1,1,5) = 1;  P(1,1,4) = -10;  P(1,1,3) = 35;  P(1,1,2) = -50;  P(1,1,1) = 24;
+            z = algBranch(P, [0.5 0.5], -1);
+            r = roots([1 -10 35 -50 24]);
+            testCase.verifyEqual(z, max(real(r)));
+        end
+
         function aDOUBLERootRealOnlyOnALINEIsNotABranch(testCase)
         % #108 residual (D-153): p = (z - 5)((z - 10)^2 + y^2) has the real double root 10 ONLY on
         % the line y = 0; off it the pair is complex on both sides. f** is closed, so its value is

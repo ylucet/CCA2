@@ -222,12 +222,72 @@ function [z, info] = algBranch(P, X, b, opts)
         idx = b;
         if idx < 0, idx = numel(rr) + 1 + b; end        % -1 is the largest, -2 the next below
         if idx >= 1 && idx <= numel(rr)
+            if numel(cz) >= 4
+                rr(idx) = newtonPolish(P, Pbig, X(t,:), cz, rr, idx, nx, ny, nz);
+                allReal{t} = rr;
+            end
             z(t) = rr(idx);
         end
     end
 
     if nargout > 1
         info = struct('nreal', nreal, 'allReal', {allReal});
+    end
+end
+
+function z = newtonPolish(P, Pbig, x, cz, rr, k, nx, ny, nz)
+% Polish the selected root rr(k) of the fibre at x by Newton steps (#138 note (b)); the same test,
+% steps and place as alg_branch.py `_newtonPolish` and alg_branch.rs `newton_polish`.
+% `roots` can return a quartic's root ~1e-9 relative off where two roots are close (D-153 at
+% (-2.9921875, -1.98828125): 7.4747943373 for 7.4747943276). The cause is the DOUBLE fibre cz: its
+% constant term, a sum of terms ~1e8, is rounded, and a root of a polynomial whose roots are 0.014
+% apart moves 1e-8 with it. So the steps use the EXACT fibre (BigInteger, the doubles are dyadic),
+% p and p' exactly, the step p/p' rounded once. That is paid only where the double fibre cannot be
+% trusted: where its rounding noise 4 eps sum|c_i z^i| over |p'| exceeds 1e-13 max(1,|z|). A step
+% is kept only if it stays inside the root's bracket (the midpoints to its neighbours in rr) and
+% does not increase |p| (exactly); otherwise the root stays as it was. At most 4 steps.
+    z = rr(k);
+    if ~isfinite(z), return, end
+    p = 0;  d = 0;  a = 0;
+    for i = numel(cz):-1:1                           % Horner: p, p', sum |c_i z^i|
+        d = d * z + p;
+        p = p * z + cz(i);
+        a = a * abs(z) + abs(cz(i));
+    end
+    if d ~= 0 && 4 * eps * a <= 1e-13 * max(1, abs(z)) * abs(d)
+        return                                       % well conditioned: the double root is right
+    end
+    lo = -Inf;  hi = Inf;
+    if k > 1, lo = 0.5 * (rr(k-1) + z); end
+    if k < numel(rr), hi = 0.5 * (z + rr(k+1)); end
+    [xn, xd] = ratQ.dyadicParts(x(1));
+    [yn, yd] = ratQ.dyadicParts(x(2));
+    D = xd.max(yd);                                  % powers of two: the lcm
+    row = exactFibreRow(P, Pbig, xn.multiply(D.divide(xd)), yn.multiply(D.divide(yd)), D, nx, ny, nz);
+    [pn, dn, zd] = exactPD(row, z);
+    for it = 1:4
+        if pn.signum() == 0 || dn.signum() == 0, break, end
+        step = java.math.BigDecimal(pn).divide(java.math.BigDecimal(dn), java.math.MathContext(40)).doubleValue();
+        z1 = z - step;
+        if ~(lo < z1 && z1 < hi), break, end
+        [pn1, dn1, zd1] = exactPD(row, z1);
+        T = numel(row);                              % p = pn / zd^T
+        if pn1.abs().multiply(zd.pow(T)).compareTo(pn.abs().multiply(zd1.pow(T))) > 0, break, end
+        z = z1;  pn = pn1;  dn = dn1;  zd = zd1;
+    end
+end
+
+function [pn, dn, zd] = exactPD(row, z)
+% p(z) = pn / zd^T and p'(z) = dn / zd^T (T = numel(row)) for the BigInteger row (highest power
+% first) at the double z = zn / zd, by Horner with the common denominator carried along.
+    [zn, zd] = ratQ.dyadicParts(z);
+    pn = java.math.BigInteger.ZERO;  dn = java.math.BigInteger.ZERO;
+    zp = java.math.BigInteger.ONE;
+    for t = 1:numel(row)
+        zp = zp.multiply(zd);                        % zd^t
+        dnNew = dn.multiply(zn).add(pn.multiply(zd));
+        pn = pn.multiply(zn).add(row{t}.multiply(zp));
+        dn = dnNew;
     end
 end
 
