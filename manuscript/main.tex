@@ -72,27 +72,9 @@
 We compute the Fenchel conjugate and the biconjugate (closed convex envelope) of
 nonconvex bivariate piecewise linear--quadratic (PLQ) functions \emph{exactly},
 as closed-form piecewise objects with rational or algebraic data, without grid
-sampling, LP relaxation or a computer algebra system in the compute path. Three
-contributions. First, a direct exact-arithmetic algorithm for each operator,
-whose output is one of three typed objects (piecewise quadratic, algebraic
-curve, min-of-maxes) determined by the face type of the answer; the face types
-themselves are new mathematical objects: face functions and edge conics of the
-conjugate are always rational, its vertices have degree at most~$4$ (and degree~$4$
-with Galois group~$S_4$ is attained), and the biconjugate carries algebraic
-faces of degree~$4$ while failing to be $C^1$. A three-piece example refutes the
-parabolic-subdivision claim of the published linear-time algorithms. Second, a
-verification harness of four oracles that share no code with the engine it
-checks -- golden replay, a pointwise definition oracle, a symbolic kernel oracle,
-and three-engine field-for-field parity -- against which every claim in this
-paper is pinned by a committed test. Third, MATLAB, Python and Rust
-implementations at parity on a 200-fixture golden corpus and with no wrong
-value on a separate 357-input differential corpus, with the Rust engine
-parallelised; on that corpus the best engine is roughly sixty times
-faster than the symbolic MATLAB reference (indicative timings on a shared
-machine). The paper states, with the same care, what is not yet established:
-a few input classes are refused by
-name rather than answered, there is no independent external comparison, and
-there is no citable release.
+sampling, LP relaxation or a computer algebra system in the compute path. Each operator has a direct exact-arithmetic algorithm. The face type determines which object it returns (piecewise quadratic, algebraic curve, or min-of-maxes). The resulting face types are new mathematical objects. The conjugate has rational face functions and rational edge conics. Its vertices have degree at most~$4$, and degree~$4$ occurs with Galois group~$S_4$. The biconjugate can have algebraic faces of degree~$4$ and can fail to be $C^1$. A three-piece example refutes the parabolic-subdivision claim of the published linear-time algorithms.
+
+Four oracles share no code with the engine they check. They replay stored outputs, evaluate the definition pointwise, check kernels symbolically, and compare fields across three engines. A committed test supports each claim. MATLAB, Python and Rust agree on a 200-fixture golden corpus. A separate 357-input differential corpus produced no wrong value. On the timing corpus, parallel Rust ran roughly sixty times faster than the symbolic MATLAB reference. These shared-machine timings are indicative. The algorithms explicitly refuse a few input classes. An independent external comparison and a citable release are still missing.
 \end{abstract}
 
 % ============================================================================
@@ -154,7 +136,7 @@ described in this paper exists to remove symbolic computation from the compute
 path entirely, and to do the two computations -- conjugate and convex envelope
 -- directly rather than as a detour.
 
-\paragraph{The answer is richer than the published theory says.}
+\paragraph{Limits of parabolic subdivisions.}
 The published algorithms~\cite{KARMARKAR-25,KARMARKAR-25a} state that the
 conjugate of a PLQ function is piecewise quadratic \emph{on a parabolic
 subdivision} (their edge curves satisfy $b^2-4ac=0$). We show in Section~3
@@ -173,7 +155,7 @@ side. Section~3 states the bounds that make that structure finite; Sections~4
 and 5 describe the machinery that fills it.
 
 \paragraph{Contributions.}
-Three, in the order of the paper.
+
 \begin{enumerate}[label=(\roman*), leftmargin=*]
 \item \textbf{New exact algorithms} for the conjugate and the biconjugate of
   bivariate PLQ functions, in exact arithmetic, returning typed closed-form
@@ -191,8 +173,7 @@ Three, in the order of the paper.
 \item \textbf{Three implementations in agreement on the recorded corpora} -- MATLAB, Python, Rust -- with
   the Rust engine parallelised, and a reproducible 200-fixture benchmark
   protocol (Section~7). On that corpus the Rust engine is roughly sixty times
-  faster than the MATLAB reference (about nine times on one thread); we quote the numbers with their
-  shared-machine caveats, not as a ranking (Section~7.4).
+  faster than the MATLAB reference (about nine times on one thread). Shared-machine load limits the comparison (Section~7.4).
 \end{enumerate}
 
 The paper is a first full draft: the claims are complete, every one is tied to
@@ -277,15 +258,14 @@ substance of Section~3.
 
 \subsection{Scope}
 
-The design target of the repository -- and of this paper -- is the conjugate
+We study the conjugate
 and biconjugate of a \texttt{QuaPol}: the two operators, for any bivariate PLQ
 input with rational data, convex or not, bounded or not.
 % CITE: CLAUDE.md ``What it is''; README.md operators table
  Cases that can
 never arise from a \texttt{QuaPol} conjugate are \emph{out of scope by design,
 not gaps}; the repository's support matrix records every guard as OK / GAP /
-not-reachable / internal-invariant so that ``bug or by design'' is answerable
-mechanically.
+not-reachable / internal-invariant so that ``bug or by design'' can be read directly from the matrix.
 % CITE: SUPPORT\_MATRIX.md header and section 0 legend
 The legacy \texttt{'cplq'} engine remains in the tree as the implementation of
 \citet{KARMARKAR-25,KARMARKAR-25a} and as a cross-check; it is not the subject
@@ -293,11 +273,10 @@ of the correctness claims of this paper, and its open items are disclosed in
 Section~9.2.
 
 % ============================================================================
-\section{What the answer looks like: face types and number fields}
+\section{Face types and number fields}
 % ============================================================================
 
-This section states, with the bounds that make them finite, what the two
-operators return on rational data. The full proofs are in the repository.
+For rational input, we bound the degrees of the data that describe each output. The full proofs are in the repository.
 % CITE: CONJ\_FIELD\_PROOF.md (the conjugate side), DECISIONS.md entries
 % 2026-08-20 and 2026-08-23 (the $S_4$ vertex and the envelope side),
 % doc/QuaConExample.md (the counterexample)
@@ -512,10 +491,7 @@ structure, and the refusal identifiers of Section~5 are exactly its boundary.
 
 \subsection{The order of operations}
 
-The conjugate of a PLQ function is, cell by cell, a small number of closed
-forms; the difficulty is assembly -- taking the maximum across cells and
-across pieces -- and the assembly is where a symbolic detour, or a triangulation
-that was not needed, costs minutes or hours. The repository's design principle
+On each cell, a few closed forms describe the conjugate. Assembly requires a maximum across cells and pieces. At this stage symbolic computation or unnecessary triangulation can cost minutes or hours. The repository's design principle
 is \emph{classify first, split last, and prefer the direct operator}: the same
 mathematics costs seconds or hours depending on when each question is asked.
 % CITE: ALGORITHM.md, ``The governing principle''; the measured cost of getting
@@ -721,10 +697,7 @@ Section~6.
 \subsection{A direct operator, not a composition}
 
 The biconjugate $f^{**}$ is the closed convex envelope. It could be computed as
-$\operatorname{conj}(\operatorname{conj}(f))$; the repository does not, because
-the composition is a detour -- a second conjugation of an object that is
-already convex -- and because the envelope has direct closed forms in the cases
-that matter. The dispatch, in order:
+$\operatorname{conj}(\operatorname{conj}(f))$; this would conjugate an already convex function. We use direct envelope formulas where they apply. The algorithm tests the following cases in order.
 \begin{enumerate}[leftmargin=*]
 \item normalise (merge same-quadratic adjacent faces, convexity-checked);
 \item $f$ convex $\Rightarrow$ return $f$ (nothing to compute; the convexity
@@ -832,10 +805,7 @@ biconjugate of a discontinuous input at its jump vertices is fixed
 
 \subsection{Exact arithmetic, and where doubles appear}
 
-Every exact decision -- face liveness, row-dropping, cell interiors, bridge
-witnesses, the emptiness certificate -- is decided in exact arithmetic:
-rationals, with integer arithmetic on top of doubles to $2^{53}$ and a
-big-integer fallback beyond.
+The engine uses rational arithmetic to test face liveness, drop rows, identify cell interiors, check bridge witnesses and certify emptiness. It represents integers as doubles to $2^{53}$ and uses large integers beyond that bound.
 % CITE: the exact kernels in MATLAB/ratQ.m and
 % MATLAB/bigZ.m; the Python twin in python/cca2/rat\_q.py with unbounded ints
 % and \texttt{fractions.Fraction}; python/bench/RESULTS.md ``What ran''
@@ -1075,7 +1045,7 @@ before every timed call so that repetitions are not flattered by warm caches.
 
 \subsection{Results}
 
-The committed numbers, with their sources and caveats:
+The table below gives the corpus totals.
 
 \begin{table}[t]
 \centering
@@ -1107,7 +1077,7 @@ see below) goes from $39.9$~s to
 $4.2$~s; erratum Example~2 (\texttt{EnvelopeMin}) from $77.0$~s to $10.5$~s;
 the min-subdivision biconjugate from $3.10$~s to $0.60$~s.
 
-\subsection{Caveats, stated with the numbers}
+\subsection{Timing conditions}
 
 These timings come from a shared machine (Frances, $64$ cores), on different
 days, under load averages between $0.3$ and $16$, with up to four benchmark
@@ -1157,10 +1127,7 @@ checked against the committed answers, not against a wall-clock number.
 
 \subsection{The counterexample, end to end}
 
-The three-piece example of Theorem~\ref{thm:counter} is the paper's worked
-example, because it is at once the simplest refutation of the published
-parabolic-subdivision claim and a fully computed instance of the exact engine's
-output: the input is a continuous PLQ on one triangle with three
+The three-piece example of Theorem~\ref{thm:counter} is the simplest counterexample to the published parabolic-subdivision claim. We give the exact engine’s output here. The input is a continuous PLQ on one triangle with three
 positive-deficient rational pieces; the conjugate carries the elliptic edge
 $93s_1^2+38s_1s_2-6s_1+39s_2^2-482s_2-1003=0$; and the switching point
 $s^*=\bigl(\frac{-17}{62}+\frac{\sqrt{612\,030}}{186},\frac32\bigr)$ is
@@ -1343,7 +1310,7 @@ and its gaps sit in one place:
 
 \subsection{What a referee needs}
 
-Stated plainly:
+
 % CITE: the allocation in manuscript/outline.md section 5,
 % itself from the venue record in TODO.md 2026-09-03 and the cross-project plan
 % it references
@@ -1431,11 +1398,7 @@ The conjugate and the convex envelope of a bivariate PLQ function are, on
 rational data, exact objects of a finite and now-characterised type: rational
 faces and edges on the conjugate side, algebraic vertices of degree at most~$4$
 with $S_4$ attained, algebraic faces of degree at most~$4$ on the envelope side.
-The paper gives direct exact-arithmetic algorithms for both operators, a
-verification harness of four code-independent oracles against which every claim
-is pinned by a committed test, and three implementations that agree on the recorded corpora, with a
-reproducible benchmark. The open problems, in the order the repository keeps
-them:
+Both operators have direct exact-arithmetic algorithms. Four code-independent oracles provide a committed test for each claim. The three implementations agree on the recorded corpora. In the reproducible benchmark, parallel Rust ran roughly sixty times faster than MATLAB on the shared machine. The following problems remain open.
 \begin{enumerate}[label=(\roman*),leftmargin=*]
 \item the \textbf{thin-conjugate loss} of Section~8.4, a conjugate whose finite
   part is a line segment (the jump-vertex defect of discontinuous input is
