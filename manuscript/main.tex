@@ -87,7 +87,7 @@ and three-engine field-for-field parity -- against which every claim in this
 paper is pinned by a committed test. Third, MATLAB, Python and Rust
 implementations at parity on a 200-fixture golden corpus and with no wrong
 value on a separate 357-input differential corpus, with the Rust engine
-parallelised; on that corpus the best engine is roughly two orders of magnitude
+parallelised; on that corpus the best engine is roughly sixty times
 faster than the symbolic MATLAB reference (indicative timings on a shared
 machine). The paper states, with the same care, what is not yet established:
 a few input classes are refused by
@@ -190,8 +190,8 @@ Three, in the order of the paper.
   % CITE: DECISIONS.md entry 2026-11-17
 \item \textbf{Three implementations in agreement on the recorded corpora} -- MATLAB, Python, Rust -- with
   the Rust engine parallelised, and a reproducible 200-fixture benchmark
-  protocol (Section~7). On that corpus the Rust engine is roughly two orders of
-  magnitude faster than the MATLAB reference; we quote the numbers with their
+  protocol (Section~7). On that corpus the Rust engine is roughly sixty times
+  faster than the MATLAB reference (about nine times on one thread); we quote the numbers with their
   shared-machine caveats, not as a ranking (Section~7.4).
 \end{enumerate}
 
@@ -1083,19 +1083,19 @@ The committed numbers, with their sources and caveats:
 \toprule
 engine & all $200$ fixtures (s) & vs MATLAB & source \\
 \midrule
-MATLAB R2024a (reference) & $1126$ & $1\times$ &
- \texttt{python/bench/RESULTS.md} (run5, ``After the EnvelopeMin speed-up'') \\
- Python (\texttt{numba} + \texttt{FLINT}) & $88.5$ & $12.7\times$ &
+MATLAB R2024a (reference) & $1139$ & $1\times$ &
+ \texttt{python/bench/RESULTS.md} (2026-12-02/03 re-measurement, min of $5$) \\
+ Python (\texttt{numba} + \texttt{FLINT}) & $368$ & $3.1\times$ &
  \texttt{python/bench/RESULTS.md} (same section) \\
- Rust, 1 thread (\texttt{FLINT}) & $15.7$ & $72\times$ &
- \texttt{rust/bench/RESULTS.md} (all row) \\
- Rust, 32 threads & $2.22$ & $\approx 500\times$ &
- \texttt{rust/PARALLEL.md} (final sweep, 32-thread row) \\
+ Rust, 1 thread (\texttt{FLINT}) & $128.9$ & $8.8\times$ &
+ \texttt{rust/bench/RESULTS.md} (2026-12-02/03 re-measurement) \\
+ Rust, 32 threads & $17.9$ & $\approx 64\times$ &
+ \texttt{rust/bench/RESULTS.md} (same section, 32 threads) \\
 \bottomrule
 \end{tabular}
 \caption{The $200$-fixture corpus, best times per fixture summed
-(Section~7.3). All four columns are committed runs on the shared machine
-(Frances), on different days and under different loads; read the ratios as
+(Section~7.3). All four columns are minima of $5$ repetitions per fixture from
+committed runs on the shared machine (Frances), on the same days, with the load recorded; read the ratios as
 indicative, not as a ranking (Section~7.4).}
 \label{tab:speed}
 \end{table}
@@ -1103,9 +1103,9 @@ indicative, not as a ranking (Section~7.4).}
 The heaviest fixtures, single thread to $32$ threads:
 % CITE: rust/bench/RESULTS.md slowest-fixture table; rust/PARALLEL.md final sweep
 the kink biconjugate (an \texttt{AlgCrv} of $317$ faces when measured, now $319$; a representation size,
-see below) goes from $7.56$~s to
-$0.81$~s; erratum Example~2 (\texttt{EnvelopeMin}) from $5.36$~s to $0.73$~s;
-the min-subdivision biconjugate from $1.44$~s to $0.29$~s.
+see below) goes from $39.9$~s to
+$4.2$~s; erratum Example~2 (\texttt{EnvelopeMin}) from $77.0$~s to $10.5$~s;
+the min-subdivision biconjugate from $3.10$~s to $0.60$~s.
 
 \subsection{Caveats, stated with the numbers}
 
@@ -1117,16 +1117,19 @@ as the state of the committed runs, not as a ranking of the languages.
 % CITE: python/bench/RESULTS.md ``Read with care''; rust/bench/RESULTS.md
 % header; rust/PARALLEL.md sweep headers, which record the load during each
 % sweep
- In particular: the Python column of Table~\ref{tab:speed} was measured
-on \texttt{2026-11-11} with \texttt{numba} and \texttt{python-flint} enabled
-and is the last committed run of that configuration; the Rust single-thread
-column is from \texttt{2026-11-13}; the $32$-thread column from the
-\texttt{2026-11-13}/\texttt{2026-11-15} sweeps recorded in \texttt{PARALLEL.md}.
-% CITE: the dates in the headers of those files
- A controlled re-run
-(min-of-repetitions, load recorded, quiet machine) is the outstanding step
-before these numbers are citable as a performance claim, and is recorded as
-such in the repository's gap list.
+ In particular: all four columns of Table~\ref{tab:speed} were re-measured on
+\texttt{2026-12-02}/\texttt{03}, after the review fixes and the Newton polish,
+as the minimum of $5$ repetitions per fixture, each repetition discarded if the
+one-minute load average exceeded $8$; the load at the ends of the kept
+repetitions was between $1.0$ and $7.8$. The review fixes slowed the exact
+engine in all three languages by a factor of about $4$ (Python) to $8$ (Rust, one thread) relative
+to the earlier committed runs ($88.5$~s, $15.7$~s, $2.22$~s), which is why the
+speedups over MATLAB are smaller than in the earlier draft.
+% CITE: the 2026-12-02/03 sections of python/bench/RESULTS.md and
+% rust/bench/RESULTS.md
+ A re-run on a quiet machine
+is still outstanding before these numbers are citable as a performance claim,
+and is recorded as such in the repository's gap list.
 % CITE: manuscript/outline.md gap G6; the umbrella timing rule in
 % \texttt{../CLAUDE.md} section 3
 

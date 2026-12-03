@@ -448,3 +448,73 @@ So all four rows of the committed table move by more than 20%, and the "Python/R
 magnitudes faster than MATLAB" ranking is materially weakened (Rust 32-thread stays the fastest
 by far). Rust per-cell detail is in `rust/bench/RESULTS.md` (same date).
 
+
+## Re-measurement after the Newton polish #235 (2026-12-02/03)
+
+#236 (2026-11-27, section above) was measured before #235 (Newton polish of the selected quartic
+root, all three engines) was merged. This re-runs the same 200 fixtures on current main with the
+same drivers (`remeasure.py`; `bench_matlab_remeasure.m`, the MATLAB analogue added now so MATLAB
+also gets a **minimum of 5 repetitions on every fixture** -- the 2026-11-27 MATLAB figure was the
+committed `bench_matlab.m` protocol, first call + 3 reps, but ONE run on the five fixtures above
+20 s). Protocol as before: min of 5 valid repetitions, a repetition discarded if the 1-min load
+average exceeded 8 at either end (start gate: load < 4 or 00:00-08:00), Python-only memos emptied
+before each timed call. **Machine shared** (Frances; other sessions' `llama-server` and
+agent processes were running throughout), so read the ratios, not the absolute seconds. Per-rep
+load (1-min) at the two ends of the accepted reps: Python 1.7-5.6, MATLAB 1.0-7.8 (2 reps
+discarded), Rust 1-thread 3.3-5.9, Rust 32-thread 1.9-7.7 (a 32-thread call lifts its own 1-min
+average, so `remeasure_rust.py` now waits for load < 4 before each repetition). Fixtures 191-200
+of the Rust 32-thread sweep and fixture 200 of the Python sweep were re-run after repetitions
+were discarded for load spikes (the first attempts are not used). 200/200 answered, 0 errors,
+all four engines. Raw: `run7/python_final.jsonl`, `run7/matlab_remeasure5.jsonl` (plus
+`run7/matlab_remeasure.jsonl`, the committed-protocol MATLAB run of the same day: 1538 s, its
+slow fixtures single runs); the tables are produced by `run7/summarize.py`.
+
+**Result: Python, Rust 1-thread and Rust 32-thread are unchanged by #235 within the noise
+(+2%, +12%, +56% -- the Rust 32-thread total is dominated by 191/196/200, and its sub-ms
+fixtures are dominated by thread start-up; see `rust/bench/RESULTS.md`).** The earlier ~4x
+slowdown (review fixes #2/#198) remains; #235 did not add to it. MATLAB's total is *lower*
+(1395 -> 1139 s, -18%), but only because the 11-27 figure used single runs on the five heavy
+fixtures and this one the min of 5 (same-protocol comparison: 1538 s with the old protocol,
++10%). Old = 2026-11-27, new = now, best time per fixture summed:
+
+**Python**
+
+| bucket | call | result | n | old (s) | new (s) | change |
+|---|---|---|---|---|---|---|
+| fast | biconjQ | AlgCrv | 5 | 13.781 | 13.956 | +1% |
+| fast | biconjQ | QuaCon | 41 | 0.067 | 0.066 | +0% |
+| fast | conjQ | QuaCon | 140 | 15.015 | 15.400 | +2% |
+| slow | biconjQ | AlgCrv | 2 | 155.714 | 157.550 | +1% |
+| slow | biconjQ | EnvelopeMin | 1 | 176.522 | 181.355 | +2% |
+| slow | conjQ | QuaCon | 11 | 0.017 | 0.019 | +11% |
+| **all** | | | 200 | **361.116** | **368.346** | **+2%** |
+
+**MATLAB** (new = min of 5; old = the 2026-11-27 first+3 reps / single-run figure)
+
+| bucket | call | result | n | old (s) | new (s) | change |
+|---|---|---|---|---|---|---|
+| fast | biconjQ | AlgCrv | 5 | 52.135 | 38.466 | -26% |
+| fast | biconjQ | QuaCon | 41 | 0.133 | 0.136 | +1% |
+| fast | conjQ | QuaCon | 140 | 38.455 | 33.576 | -12% |
+| slow | biconjQ | AlgCrv | 2 | 661.439 | 499.401 | -24% |
+| slow | biconjQ | EnvelopeMin | 1 | 643.135 | 567.319 | -11% |
+| slow | conjQ | QuaCon | 11 | 0.028 | 0.029 | +1% |
+| **all** | | | 200 | **1395.326** | **1138.927** | **-18%** |
+
+Slowest fixtures, old -> new (s), Python: 191 176.5 -> 181.4; 196 141.0 -> 142.7; 200 14.7 -> 14.9;
+177 8.70 -> 8.80; 170 5.85 -> 6.08. MATLAB: 191 643 -> 567; 196 593 -> 449; 200 68.7 -> 50.8;
+177 38.1 -> 24.7; 170 32.3 -> 27.3. Within-fixture spread (worst/best, fixtures above 1 ms):
+Python median 1.08, MATLAB median 1.49.
+
+**Headline (paper Table `tab:speed`), 2026-11-27 -> now:**
+
+| engine | 11-27 (s) | now (s) | 11-27 "vs MATLAB" | now "vs MATLAB" |
+|---|---|---|---|---|
+| MATLAB R2024a | 1395 | 1139 | 1x | 1x |
+| Python (numba + FLINT) | 361.1 | 368.3 | 3.9x | **3.1x** |
+| Rust, 1 thread | 115.0 | 128.9 | 12x | **8.8x** |
+| Rust, 32 threads | 11.48 | 17.91 | ~121x | **~64x** |
+
+(Before the review fixes, 2026-11-13: 1126 / 88.5 / 15.7 / 2.22 s, 12.7x / 72x / ~500x.) The
+speedups over MATLAB fall mostly because MATLAB is measured by the min of 5 now; the engines
+themselves moved by +2% to +56%.

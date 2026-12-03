@@ -90,3 +90,56 @@ slowdown is a correctness-for-speed trade introduced by the review fixes, not a 
 effect (verified for Python in `python/bench/RESULTS.md`; the same `cellHasInterior` routines are
 the hot path in all three engines). Every cell that moved by more than 20% is listed in `TODO.md`
 #103(c).
+
+## Re-measurement after the Newton polish #235 (2026-12-02/03)
+
+Same 200 fixtures, build (release, FLINT linked, `CCA2_FLINT_BUILD=require`), protocol and
+drivers as the 2026-11-27 section above: min of 5 repetitions per fixture, a repetition
+discarded if the 1-min load exceeded 8 at either end, **shared machine** (Frances, other
+sessions running; per-rep 1-min load 3.3-5.9 for 1 thread, 1.9-7.7 for 32 threads, the latter
+partly self-induced by the 32 workers). `remeasure_rust.py` now also waits for load < 4 before
+every repetition (a 32-thread call lifts its own 1-min average, which discarded the last
+fixtures of the first sweep; fixtures 191-200 were re-run, the discarded attempts are not
+used). 200/200 answered, 0 errors. Raw: `run7/rust_serial.jsonl`, `run7/rust_32t_final.jsonl`
+(`rust_32t.jsonl` merged with the `rust_32t_191_200` / `rust_32t_196_200` re-runs).
+
+**1 thread (`CCA2_PAR=0`), 2026-11-27 -> now:**
+
+| bucket | call | result | n | old (s) | new (s) | change |
+|---|---|---|---|---|---|---|
+| fast | biconjQ | AlgCrv | 5 | 3.038 | 3.267 | +7% |
+| fast | biconjQ | QuaCon | 41 | 0.004 | 0.011 | +154% |
+| fast | conjQ | QuaCon | 140 | 4.715 | 5.640 | +19% |
+| slow | biconjQ | AlgCrv | 2 | 42.337 | 42.978 | +1% |
+| slow | biconjQ | EnvelopeMin | 1 | 64.878 | 76.965 | +18% |
+| slow | conjQ | QuaCon | 11 | 0.001 | 0.003 | +94% |
+| **all** | | | 200 | **114.972** | **128.864** | **+12%** |
+
+Slowest (old -> new, s): 191 64.9 -> 77.0; 196 39.4 -> 39.9; 200 2.98 -> 3.10; 170 2.33 -> 2.48;
+177 2.09 -> 2.14. Spread worst/best (28 fixtures above 1 ms): median 1.14, max 1.64. The
++12% total is the 191 `EnvelopeMin` fixture (+18%) and the 1.6x on the 0.2-0.7 s conjugate
+fixtures 35/80/84/98/165; the large relative changes on the sub-millisecond cells are start-up
+noise, not code.
+
+**32 threads (`CCA2_THREADS=32`), 2026-11-27 -> now:**
+
+| bucket | call | result | n | old (s) | new (s) | change |
+|---|---|---|---|---|---|---|
+| fast | biconjQ | AlgCrv | 5 | 0.807 | 0.806 | +0% |
+| fast | biconjQ | QuaCon | 41 | 0.014 | 0.080 | +490% |
+| fast | conjQ | QuaCon | 140 | 1.259 | 1.659 | +31% |
+| slow | biconjQ | AlgCrv | 2 | 3.385 | 4.829 | +42% |
+| slow | biconjQ | EnvelopeMin | 1 | 6.009 | 10.487 | +74% |
+| slow | conjQ | QuaCon | 11 | 0.005 | 0.045 | +756% |
+| **all** | | | 200 | **11.480** | **17.907** | **+56%** |
+
+Slowest (old -> new, s): 191 6.01 -> 10.49; 196 2.92 -> 4.23; 200 0.46 -> 0.60; 177 0.53 -> 0.53;
+170 0.40 -> 0.41. Spread worst/best (134 fixtures above 1 ms): median 1.15, max 1.80. The total
+is dominated by 191/196/200 (the three heaviest); on the machine as loaded now they are 1.3-1.7x
+slower than on 11-27, and the sub-ms cells (0.014 -> 0.080 s over 41 biconj QuaCon fixtures,
+2 ms each) are thread-pool start-up under the busier machine. Read the 32-thread total as
+"about 11-18 s, noisy", not as a regression of 56%.
+
+**Totals:** 1 thread 115.0 -> 128.9 s (+12%); 32 threads 11.48 -> 17.91 s (+56%). Against
+MATLAB 1139 s (min of 5, `python/bench/RESULTS.md` same date): **8.8x** (1 thread), **~64x**
+(32 threads). `TODO.md` #103(c) is closed with these.
